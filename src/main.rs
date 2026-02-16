@@ -73,10 +73,7 @@ fn cmd_upload(files: &[String], copy: bool) -> Result<()> {
             last_link = resp.shortlink;
         } else {
             let path = Path::new(file);
-            let filename = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(file);
+            let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or(file);
 
             let resp = client.upload(path, filename)?;
             println!("{}", resp.shortlink);
@@ -85,8 +82,7 @@ fn cmd_upload(files: &[String], copy: bool) -> Result<()> {
     }
 
     if copy && !last_link.is_empty() {
-        let mut clipboard = arboard::Clipboard::new()
-            .context("Failed to access clipboard")?;
+        let mut clipboard = arboard::Clipboard::new().context("Failed to access clipboard")?;
         clipboard
             .set_text(&last_link)
             .context("Failed to copy to clipboard")?;
@@ -145,6 +141,7 @@ fn cmd_watch(directory: &Path, pattern: Option<&str>, copy: bool, debounce_ms: u
     watch::run(&client, &watch_config)
 }
 
+#[allow(clippy::cast_precision_loss)]
 fn format_size(bytes: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = 1024 * KB;
@@ -158,5 +155,36 @@ fn format_size(bytes: u64) -> String {
         format!("{:.1}K", bytes as f64 / KB as f64)
     } else {
         format!("{bytes}B")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_size_bytes() {
+        assert_eq!(format_size(0), "0B");
+        assert_eq!(format_size(1), "1B");
+        assert_eq!(format_size(1023), "1023B");
+    }
+
+    #[test]
+    fn format_size_kilobytes() {
+        assert_eq!(format_size(1024), "1.0K");
+        assert_eq!(format_size(1536), "1.5K");
+        assert_eq!(format_size(1024 * 1024 - 1), "1024.0K");
+    }
+
+    #[test]
+    fn format_size_megabytes() {
+        assert_eq!(format_size(1024 * 1024), "1.0M");
+        assert_eq!(format_size(5 * 1024 * 1024), "5.0M");
+    }
+
+    #[test]
+    fn format_size_gigabytes() {
+        assert_eq!(format_size(1024 * 1024 * 1024), "1.0G");
+        assert_eq!(format_size(2 * 1024 * 1024 * 1024), "2.0G");
     }
 }

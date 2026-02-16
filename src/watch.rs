@@ -74,7 +74,9 @@ pub fn run(client: &DroplrClient, config: &WatchConfig) -> Result<()> {
 
         // Periodic cleanup of seen map
         if seen.len() > 1000 {
-            let cutoff = Instant::now() - config.debounce * 2;
+            let cutoff = Instant::now()
+                .checked_sub(config.debounce * 2)
+                .unwrap_or_else(Instant::now);
             seen.retain(|_, ts| *ts > cutoff);
         }
     }
@@ -93,9 +95,8 @@ fn handle_file(
         return Ok(());
     }
 
-    let filename = match path.file_name().and_then(|n| n.to_str()) {
-        Some(name) => name,
-        None => return Ok(()),
+    let Some(filename) = path.file_name().and_then(|n| n.to_str()) else {
+        return Ok(());
     };
 
     // Skip dotfiles
@@ -127,7 +128,7 @@ fn handle_file(
 
     if config.copy {
         match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(&resp.shortlink)) {
-            Ok(_) => eprintln!("Copied to clipboard."),
+            Ok(()) => eprintln!("Copied to clipboard."),
             Err(e) => eprintln!("Clipboard error: {e}"),
         }
     }
@@ -141,8 +142,8 @@ fn wait_for_stable(path: &Path) -> Result<()> {
     let mut last_size: Option<u64> = None;
 
     loop {
-        let meta = std::fs::metadata(path)
-            .with_context(|| format!("Cannot stat '{}'", path.display()))?;
+        let meta =
+            std::fs::metadata(path).with_context(|| format!("Cannot stat '{}'", path.display()))?;
         let size = meta.len();
 
         if Some(size) == last_size {

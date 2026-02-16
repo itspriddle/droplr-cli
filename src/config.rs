@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
-use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -11,6 +11,10 @@ pub struct Config {
 }
 
 fn config_dir() -> Result<PathBuf> {
+    if let Ok(dir) = std::env::var("DROPLR_CONFIG_DIR") {
+        return Ok(PathBuf::from(dir));
+    }
+
     let dir = dirs::config_dir()
         .context("Could not determine config directory")?
         .join("droplr");
@@ -51,5 +55,59 @@ impl Config {
         ))?;
         let config: Config = toml::from_str(&contents).context("Failed to parse config file")?;
         Ok(config)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    // Serialize tests that share the DROPLR_CONFIG_DIR env var
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        unsafe { std::env::set_var("DROPLR_CONFIG_DIR", tmp.path()) };
+
+        Config::save("user@example.com", "secret123").unwrap();
+        let config = Config::load().unwrap();
+
+        let decoded = String::from_utf8(BASE64.decode(&config.auth_token).unwrap()).unwrap();
+        assert_eq!(decoded, "user@example.com:secret123");
+
+        unsafe { std::env::remove_var("DROPLR_CONFIG_DIR") };
+    }
+
+    #[test]
+    fn load_missing_file_fails() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        unsafe { std::env::set_var("DROPLR_CONFIG_DIR", tmp.path().join("nonexistent")) };
+
+        let result = Config::load();
+        assert!(result.is_err());
+
+        unsafe { std::env::remove_var("DROPLR_CONFIG_DIR") };
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_sets_file_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let _guard = ENV_LOCK.lock().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        unsafe { std::env::set_var("DROPLR_CONFIG_DIR", tmp.path()) };
+
+        Config::save("user@example.com", "pass").unwrap();
+
+        let path = tmp.path().join("config.toml");
+        let perms = fs::metadata(&path).unwrap().permissions();
+        assert_eq!(perms.mode() & 0o777, 0o600);
+
+        unsafe { std::env::remove_var("DROPLR_CONFIG_DIR") };
     }
 }

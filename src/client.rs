@@ -26,8 +26,8 @@ impl DroplrClient {
             .first_or_octet_stream()
             .to_string();
 
-        let file = File::open(path)
-            .with_context(|| format!("Failed to open '{}'", path.display()))?;
+        let file =
+            File::open(path).with_context(|| format!("Failed to open '{}'", path.display()))?;
         let body = reqwest::blocking::Body::new(file);
 
         let encoded_name = urlencoding::encode(filename);
@@ -52,17 +52,11 @@ impl DroplrClient {
             .context("Failed to parse upload response")
     }
 
-    pub fn list(
-        &self,
-        offset: u32,
-        amount: u32,
-        drop_type: &str,
-    ) -> Result<Vec<Drop>> {
-        let mut url = format!(
-            "{API_BASE}/drops?offset={offset}&amount={amount}"
-        );
+    pub fn list(&self, offset: u32, amount: u32, drop_type: &str) -> Result<Vec<Drop>> {
+        use std::fmt::Write;
+        let mut url = format!("{API_BASE}/drops?offset={offset}&amount={amount}");
         if !drop_type.eq_ignore_ascii_case("ALL") {
-            url.push_str(&format!("&type={drop_type}"));
+            write!(url, "&type={drop_type}").unwrap();
         }
 
         let resp = self
